@@ -1,0 +1,273 @@
+# FLUTTER STATE MANAGEMENT & APPLICATION ARCHITECTURE
+
+## 1. Objective
+
+The objective of this task was to learn and implement different state management approaches in Flutter, understand the difference between local and global state, follow the widget state lifecycle, and handle loading, success and error states.
+
+At least two state management approaches were compared to understand when each one should be used.
+
+All examples in this document are taken from the Todo Application project.
+
+## 2. What is State?
+
+State is any data that can change while the application is running and that affects what is shown on the screen.
+
+Examples from the Todo Application:
+- The text typed in the email and password fields.
+- Whether a button is showing a loading spinner.
+- The list of tasks.
+- The selected filter (All, Pending, Completed).
+- Whether the user is logged in.
+- Whether the device is online or offline.
+
+When state changes, Flutter rebuilds the widgets that depend on it so the screen shows the new data.
+
+## 3. Local State vs Global State
+
+### Local State
+
+Local state is used by only one widget or one screen.
+
+Examples from the project:
+- `isLogin`, `isLoading` and `isGoogleLoading` in the Login screen.
+- `selectedFilter`, `isOnline` and `isSyncing` in the Home screen.
+- Text controllers in the Task dialog.
+
+Local state is managed with `setState`.
+
+### Global State
+
+Global state is shared by many widgets or screens.
+
+Examples from the project:
+- The task list (`TaskProvider`), used by the Home screen and refreshed after add, edit, delete and sync.
+- The logged-in user session (Supabase auth stream in `main.dart`).
+- The Riverpod counter (`counterProvider`), which keeps its value even after leaving and reopening the demo screen.
+
+Global state is managed with Provider or Riverpod.
+
+**Rule followed:** Start with local state. Move state to a global solution only when more than one widget or screen needs it.
+
+## 4. setState
+
+`setState` is the built-in way to manage local state in a `StatefulWidget`.
+
+When `setState` is called, Flutter marks the widget as changed and calls its `build` method again.
+
+Example from the Login screen:
+
+```dart
+setState(() => isLoading = true);
+```
+
+### Advantages
+- Built into Flutter. No package needed.
+- Very simple and quick to write.
+- Best for small UI changes inside one widget.
+
+### Disadvantages
+- The data cannot be shared easily with other screens.
+- Rebuilds the whole widget, not only the part that changed.
+- Business logic gets mixed with UI code when the app grows.
+
+## 5. State Lifecycle
+
+A `StatefulWidget` goes through these stages:
+
+1. **createState** – Flutter creates the `State` object.
+2. **initState** – Runs once. Used to start loading data and listeners.
+3. **didChangeDependencies** – Runs when an inherited widget the state depends on changes.
+4. **build** – Runs every time the UI must be redrawn.
+5. **didUpdateWidget** – Runs when the parent rebuilds the widget with new values.
+6. **setState** – Triggers a new `build`.
+7. **deactivate** – The widget is removed from the tree.
+8. **dispose** – Runs once at the end. Used to clean up controllers, streams and listeners.
+
+### Implementation in the Home screen
+
+- `initState` calls `initializeOfflineFirst()`, which loads tasks and starts listening to the internet connection.
+- `dispose` cancels the connectivity stream subscription so it does not keep running after the screen closes.
+- `if (!mounted) return;` is checked after every `await` before calling `setState` or using `context`. This prevents errors when the screen is closed while an operation is still running.
+
+### Issue found and fixed: notifyListeners during build
+
+At first, `initState` called `loadTasks()` directly. `loadTasks()` calls `notifyListeners()` immediately, while Flutter is still building the first frame. This caused the error:
+
+```
+setState() or markNeedsBuild() called during build.
+```
+
+Fix: the loading is started after the first frame is built.
+
+```dart
+@override
+void initState() {
+  super.initState();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) initializeOfflineFirst();
+  });
+}
+```
+
+Learning: `initState` should not trigger a provider update synchronously. Start async work after the first frame.
+
+### Implementation in the Task dialog and Login screen
+
+- `dispose` releases the `TextEditingController` and `FocusNode` objects to avoid memory leaks.
+
+## 6. Provider
+
+Provider is a package that shares state across the widget tree using `ChangeNotifier`.
+
+### Implementation
+
+`TaskProvider` extends `ChangeNotifier` and holds:
+- the task list,
+- the current status (loading, success or error),
+- the error message.
+
+When the data changes, it calls `notifyListeners()`, and every widget that watches it is rebuilt.
+
+It is registered at the top of the app in `main.dart`:
+
+```dart
+ChangeNotifierProvider(
+  create: (context) => TaskProvider(),
+  child: MaterialApp(...),
+)
+```
+
+It is used in the Home screen:
+
+```dart
+// Rebuilds when tasks change
+final taskProvider = context.watch<TaskProvider>();
+
+// Calls a method without rebuilding
+context.read<TaskProvider>().loadTasks(user.id);
+```
+
+### Advantages
+- Easy to learn and officially recommended for beginners.
+- Little boilerplate code.
+- Separates task logic from the UI.
+
+### Disadvantages
+- Needs `BuildContext` to access state.
+- Errors like "Provider not found" appear only at runtime.
+- Loading and error states must be written manually (an enum was created for this).
+
+## 7. Riverpod
+
+Riverpod is a newer state management package by the same author as Provider. It fixes many limitations of Provider.
+
+### Implementation
+
+The whole app is wrapped with `ProviderScope` in `main.dart`.
+
+A global counter was created with `NotifierProvider` in `counter_riverpod.dart`:
+
+```dart
+final counterProvider = NotifierProvider<CounterNotifier, int>(
+  CounterNotifier.new,
+);
+
+class CounterNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void increment() => state++;
+  void decrement() { if (state > 0) state--; }
+  void reset() => state = 0;
+}
+```
+
+`RiverpodDemoScreen` is a `ConsumerWidget` that reads and changes the value:
+
+```dart
+final count = ref.watch(counterProvider);          // rebuilds on change
+ref.read(counterProvider.notifier).increment();    // calls a method
+```
+
+The demo screen is opened from the Home screen's app bar. Because the counter is global, its value stays the same after leaving the screen and opening it again.
+
+### Advantages
+- Does not depend on `BuildContext`, so state can be used anywhere.
+- Errors are found at compile time instead of runtime.
+- Built-in `AsyncValue` handles loading, data and error states for async work.
+- Easy to test and easy to override providers in tests.
+
+### Disadvantages
+- More concepts to learn (`ref`, `Notifier`, `ConsumerWidget`, provider types).
+- Slightly more setup than Provider for small apps.
+
+## 8. Loading, Success and Error States
+
+Any operation that takes time (database, network) can be in one of three states:
+
+| State | Meaning | What the user sees |
+|---|---|---|
+| Loading | The data is being fetched | A spinner |
+| Success | The data was received | The task list, or "No tasks found" if empty |
+| Error | Something went wrong | An error message and a Retry button |
+
+### Implementation
+
+`TaskProvider` uses an enum:
+
+```dart
+enum TaskStatus { loading, success, error }
+```
+
+`loadTasks()` sets the status to `loading`, fetches the tasks, then sets it to `success` or to `error` with the error message.
+
+The Home screen shows a different widget for each status:
+- **Loading** → `CircularProgressIndicator`
+- **Error** → error icon, error message and a **Retry** button that calls `loadTasks()` again
+- **Success** → the task list with pull-to-refresh, or an empty message
+
+The Login screen also handles these states for login:
+- `isLoading` / `isGoogleLoading` show a spinner and disable the button.
+- `AuthException` errors are shown with a SnackBar.
+- On success, the Supabase auth stream automatically moves the user to the Home screen.
+
+## 9. Comparison of State Management Approaches
+
+| Feature | setState | Provider | Riverpod |
+|---|---|---|---|
+| Type of state | Local only | Global | Global |
+| Package needed | No | Yes | Yes |
+| Boilerplate | Very low | Low | Medium |
+| Needs BuildContext | Yes | Yes | No |
+| Error detection | Runtime | Runtime | Compile time |
+| Loading / error handling | Manual | Manual (enum) | Built in (AsyncValue) |
+| Testing | Difficult | Good | Very good |
+| Learning curve | Very easy | Easy | Medium |
+| Used in this project for | Login form, filters, online status, dialogs | Task list | Global counter demo |
+
+## 10. When to Use Each Approach
+
+**setState**
+- State used by only one widget.
+- Simple UI changes: toggles, loading buttons, form fields, selected tabs.
+
+**Provider**
+- Small to medium apps.
+- Sharing data between a few screens.
+- Teams that want a simple, well-known solution.
+
+**Riverpod**
+- Medium to large apps.
+- Many async operations that need loading and error handling.
+- Projects where testing and compile-time safety are important.
+
+**Bloc** (studied, not implemented)
+- Large apps with big teams.
+- Strict event → state flow where every change must be predictable and traceable.
+- Has the most boilerplate of all the options.
+
+## 11. Conclusion
+
+In the Todo Application, `setState` was used for local UI state, Provider was used for the global task list with loading, success and error states, and Riverpod was used for a global counter to understand its approach.
+
+The main learning is that no single approach is best for every case. Local state should stay local with `setState`. Shared state should move to Provider or Riverpod. For new medium or large projects, Riverpod is a strong choice because it works without `BuildContext`, catches errors earlier and has built-in async state handling.

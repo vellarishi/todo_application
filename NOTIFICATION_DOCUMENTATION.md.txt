@@ -1,0 +1,89 @@
+# Todo Application – Notification System Documentation
+
+## 1. Introduction
+
+The Todo Application includes a local notification system that allows users to set reminders for their tasks and receive notifications at the scheduled date and time.
+
+## 2. Types of Notifications
+
+### Local Notifications
+Local notifications are generated and displayed directly by the user's device. They can be scheduled without requiring a server.
+
+### Push Notifications
+Push notifications are sent from a remote server to a user's device through a notification service.
+
+## 3. Technologies Used
+
+- Flutter
+- flutter_local_notifications
+- timezone
+- Supabase
+
+## 4. Notification Permission Handling
+
+The application requests notification permission from the user. It also requests exact alarm permission to schedule reminders accurately on Android.
+
+If permission is denied, scheduled notifications may not be displayed.
+
+## 5. Task Reminder Date and Time
+
+Users can select a reminder date and time while creating or updating a task. The reminder time is stored in the database in UTC format.
+
+## 6. Scheduled Notifications
+
+The application schedules a local notification using the selected reminder date and time.
+
+The timezone package helps handle the device's local timezone.
+
+## 7. Updating and Cancelling Notifications
+
+- When a task reminder is updated, the existing notification is replaced with the new schedule.
+- When a task is deleted, its scheduled notification is cancelled.
+
+## 8. Foreground and Background Notifications
+
+The application supports local notifications while running and while in the background. Scheduled notifications can also appear when the application is closed, subject to Android system settings and permissions.
+
+## 9. Local Notifications vs Push Notifications
+
+Local scheduled notifications are sufficient for this Todo Application because reminders are created by the user and scheduled on their own device.
+
+A server-side push notification system is not required for this functionality.
+
+## 10. FCM, APNs and Device Tokens
+
+- **FCM:** Firebase Cloud Messaging is used to deliver remote push notifications to Android and other supported platforms.
+- **APNs:** Apple Push Notification service delivers remote notifications to Apple devices.
+- **Device Tokens:** Tokens identify a device or app installation for remote push notification delivery.
+
+These technologies are not required for the current local reminder implementation.
+
+## 11. Notification Channels
+
+Android notification channels organize notifications into categories and allow users to manage their notification preferences.
+
+## 12. Expected Outcome
+
+Users can create tasks, set reminders, and receive scheduled notifications at the selected time, including when the app is in the background or closed, provided the required permissions and system conditions are met.
+
+## 13. Conclusion
+
+The local notification system successfully provides task reminders without
+
+## 14. Testing Results
+
+The following notification functionalities were tested:
+
+| Test Case | Result |
+|---|---|
+| Request notification permission | Passed |
+| Set task reminder date and time | Passed |
+| Schedule local notification | Passed |
+| Receive notification at scheduled time | Passed |
+| Receive notification while app is in foreground | Passed |
+| Receive notification while app is in background | Passed |
+| Receive notification after app is closed | Passed |
+| Update task reminder | Tested through implementation |
+| Cancel notification when task is deleted | Tested through implementation |
+
+**Overall Result:** The local notification system was successfully implemented and the scheduled reminder notification was received at the expected time.

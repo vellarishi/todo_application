@@ -1,0 +1,306 @@
+# SUPABASE ROW LEVEL SECURITY (RLS)
+
+## 1. Objective
+
+The objective of this task was to understand how Supabase protects database records using PostgreSQL Row Level Security (RLS).
+
+The main focus was to learn how RLS policies control database access and ensure that users can only access their own data.
+
+## 2. Introduction to Row Level Security (RLS)
+
+Row Level Security (RLS) is a PostgreSQL security feature used to control access to individual rows in a database table.
+
+It allows developers to define rules that determine which records a user can view, insert, update, or delete.
+
+Supabase uses PostgreSQL RLS to protect application data from unauthorized access.
+
+## 3. What is RLS?
+
+RLS stands for Row Level Security.
+
+It applies security rules directly at the database level.
+
+For example, in a task management application, User A should only be able to access their own tasks, and User B should only be able to access their own tasks.
+
+RLS ensures that users cannot access another user's records even if they try to send a direct database request.
+
+## 4. Why RLS is Required
+
+RLS is important because applications often store private user information.
+
+Without proper database security, users may be able to access records that do not belong to them.
+
+### Benefits of RLS
+
+- Protects private user data.
+- Prevents unauthorized database access.
+- Controls access at the database level.
+- Restricts users to their own records.
+- Provides additional application security.
+- Protects data even when requests are sent outside the application interface.
+
+## 5. Frontend Filtering vs RLS
+
+Frontend filtering is used to display only selected records in the application interface.
+
+However, frontend filtering alone is not a security mechanism.
+
+For example, filtering tasks using a user's ID in Flutter only controls which records are displayed by that particular query.
+
+A user could potentially modify a request and attempt to access another user's records.
+
+RLS provides security at the database level by checking every database request against configured policies.
+
+**Difference:**
+
+- Frontend filtering controls what the application displays.
+- RLS controls what the database allows the user to access.
+
+Therefore, RLS must be used to protect sensitive database records.
+
+## 6. RLS Policies
+
+A policy is a security rule that defines which database operations a user is allowed to perform.
+
+Policies can be created for different database operations.
+
+Main policy types:
+
+- SELECT – Controls reading records.
+- INSERT – Controls creating records.
+- UPDATE – Controls modifying records.
+- DELETE – Controls deleting records.
+
+Policies can be configured through the Supabase Dashboard or SQL Editor.
+
+## 7. auth.uid()
+
+`auth.uid()` is a Supabase helper function that returns the unique ID of the currently authenticated user.
+
+It is commonly used inside RLS policies to identify the user making a database request.
+
+Example:
+
+```sql
+auth.uid() = user_id
+```
+
+This condition checks whether the authenticated user's ID matches the `user_id` stored in a database record.
+
+If both values match, the policy condition is satisfied.
+
+If the request has no authenticated user ID, `auth.uid()` returns NULL.
+
+## 8. SELECT Policy
+
+A SELECT policy controls which records a user is allowed to read.
+
+Example:
+
+```sql
+CREATE POLICY "Users can view their own tasks"
+ON tasks
+FOR SELECT
+TO authenticated
+USING (auth.uid() = user_id);
+```
+
+Explanation:
+
+- FOR SELECT specifies the read operation.
+- TO authenticated applies the policy to signed-in users.
+- USING checks whether the record belongs to the current user.
+
+Only records belonging to the authenticated user can be retrieved.
+
+## 9. INSERT Policy
+
+An INSERT policy controls which records a user is allowed to create.
+
+Example:
+
+```sql
+CREATE POLICY "Users can insert their own tasks"
+ON tasks
+FOR INSERT
+TO authenticated
+WITH CHECK (auth.uid() = user_id);
+```
+
+Explanation:
+
+- FOR INSERT specifies the insert operation.
+- WITH CHECK validates the new record.
+- The user ID of the new record must match the authenticated user's ID.
+
+This prevents users from creating records assigned to another user.
+
+## 10. UPDATE Policy
+
+An UPDATE policy controls which existing records a user can modify and what the updated record is allowed to contain.
+
+Example:
+
+```sql
+CREATE POLICY "Users can update their own tasks"
+ON tasks
+FOR UPDATE
+TO authenticated
+USING (auth.uid() = user_id)
+WITH CHECK (auth.uid() = user_id);
+```
+
+Explanation:
+
+- USING checks whether the existing record belongs to the current user.
+- WITH CHECK validates the updated record.
+- The user ID must continue to match the authenticated user's ID.
+
+This prevents users from modifying another user's records or transferring ownership of their records.
+
+A corresponding SELECT policy is also required for normal UPDATE operations through Supabase.
+
+## 11. DELETE Policy
+
+A DELETE policy controls which records a user is allowed to remove.
+
+Example:
+
+```sql
+CREATE POLICY "Users can delete their own tasks"
+ON tasks
+FOR DELETE
+TO authenticated
+USING (auth.uid() = user_id);
+```
+
+Explanation:
+
+- FOR DELETE specifies the delete operation.
+- USING checks the ownership of the existing record.
+- Only records belonging to the authenticated user can be deleted.
+
+## 12. USING Clause
+
+USING is a condition used to determine which existing records a user can access.
+
+It is commonly used with:
+
+- SELECT
+- UPDATE
+- DELETE
+
+Example:
+
+```sql
+USING (auth.uid() = user_id)
+```
+
+This allows access only when the record's user ID matches the authenticated user's ID.
+
+## 13. WITH CHECK Clause
+
+WITH CHECK is used to validate new or updated database records.
+
+It is commonly used with:
+
+- INSERT
+- UPDATE
+
+Example:
+
+```sql
+WITH CHECK (auth.uid() = user_id)
+```
+
+This ensures that the new or updated record belongs to the authenticated user.
+
+### Difference Between USING and WITH CHECK
+
+- USING checks existing records.
+- WITH CHECK validates new or modified records.
+
+Both are important for implementing secure database policies.
+
+## 14. Enabling RLS in Supabase
+
+RLS must be enabled on a table before its policies can protect its records.
+
+Example:
+
+```sql
+ALTER TABLE public.tasks
+ENABLE ROW LEVEL SECURITY;
+```
+
+After enabling RLS, suitable policies and database permissions must be configured for the required operations.
+
+Without an applicable policy, access through the API is denied for roles subject to RLS.
+
+## 15. Enforcing User-Specific Data Access
+
+The main goal of this task is to ensure that every user can access only their own data.
+
+For a task management application, the tasks table should contain a `user_id` column.
+
+This column stores the ID of the user who created each task.
+
+Example table structure:
+
+| Column | Data Type |
+|---|---|
+| id | BIGINT |
+| user_id | UUID |
+| title | TEXT |
+| description | TEXT |
+| is_completed | BOOLEAN |
+
+RLS policies compare the `user_id` column with `auth.uid()`.
+
+This ensures:
+
+- Users can view only their own tasks.
+- Users can insert tasks only for themselves.
+- Users can update only their own tasks.
+- Users can delete only their own tasks.
+
+## 16. Practical Understanding
+
+During this task, the following concepts were studied:
+
+- Understanding PostgreSQL Row Level Security.
+- Learning why RLS is required.
+- Understanding frontend filtering and database security.
+- Learning how RLS policies work.
+- Understanding the `auth.uid()` function.
+- Learning SELECT policies.
+- Learning INSERT policies.
+- Learning UPDATE policies.
+- Learning DELETE policies.
+- Understanding USING and WITH CHECK.
+- Understanding how to enforce user-specific data access.
+- Exploring RLS configuration through Supabase.
+
+## 17. Learning Outcomes
+
+After completing this task, I gained an understanding of:
+
+1. PostgreSQL Row Level Security.
+2. The importance of database-level security.
+3. RLS policies and their purpose.
+4. The `auth.uid()` helper function.
+5. SELECT, INSERT, UPDATE, and DELETE policies.
+6. USING and WITH CHECK clauses.
+7. The difference between frontend filtering and RLS.
+8. Protecting user-specific database records.
+9. Enforcing secure access through Supabase.
+
+## 18. Conclusion
+
+This task helped me understand how Supabase protects database records using PostgreSQL Row Level Security.
+
+I learned how to create policies for SELECT, INSERT, UPDATE, and DELETE operations and how `auth.uid()` identifies the authenticated user.
+
+I also understood the importance of USING and WITH CHECK clauses and why frontend filtering alone cannot protect database records.
+
+Overall, this task improved my understanding of database security and user-specific data access in Flutter applications using Supabase.
